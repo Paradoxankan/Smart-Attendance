@@ -1,74 +1,101 @@
 
 from flask import (
-    Flask, render_template, request, redirect,
-    url_for, send_file, flash, session
+    Flask,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    send_file,
+    flash,
+    session
 )
 
+import sqlite3
 import subprocess
 import sys
-import sqlite3
 import csv
 import io
 import os
-from datetime import date
-from functools import wraps
 
+from datetime import date
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.platypus import (
-    SimpleDocTemplate, Table, TableStyle,
-    Paragraph, Spacer
+    SimpleDocTemplate,
+    Table,
+    TableStyle,
+    Paragraph,
+    Spacer
 )
 from reportlab.lib.styles import getSampleStyleSheet
 
 
-# ==================================================
+# =========================================================
 # CONFIGURATION
-# ==================================================
+# =========================================================
 
 app = Flask(__name__)
+
 app.secret_key = os.environ.get(
     "FLASK_SECRET_KEY",
-    "change-this-secret-key-before-deployment"
+    "smart-attendance-prototype-secret-change-before-deployment"
 )
 
-DATABASE = "attendance.db"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "Ankan")
+DATABASE = os.path.join(
+    BASE_DIR,
+    "attendance.db"
+)
+
+ADMIN_USERNAME = os.environ.get(
+    "ADMIN_USERNAME",
+    "Ankan"
+)
 
 ADMIN_PASSWORD_HASH = generate_password_hash(
-    os.environ.get("ADMIN_PASSWORD", "Paradoxankan123")
+    os.environ.get(
+        "ADMIN_PASSWORD",
+        "Paradoxankan123"
+    )
 )
 
 
-# ==================================================
-# DATABASE
-# ==================================================
+# =========================================================
+# DATABASE CONNECTION
+# =========================================================
 
 def get_database_connection():
+
     conn = sqlite3.connect(DATABASE)
+
     conn.row_factory = sqlite3.Row
+
     conn.execute("PRAGMA foreign_keys = ON")
+
     return conn
 
 
-# ==================================================
-# AUTHENTICATION
-# ==================================================
+# =========================================================
+# ADMIN AUTHENTICATION
+# =========================================================
 
 @app.before_request
 def require_admin_login():
 
-    # Login page and static files remain accessible
+    # Login and static resources must remain accessible
     if request.endpoint in ("login", "static"):
         return
 
     # Protect all other routes
     if not session.get("admin_logged_in"):
         return redirect(
-            url_for("login", next=request.path)
+            url_for(
+                "login",
+                next=request.path
+            )
         )
 
 
@@ -80,24 +107,34 @@ def login():
 
     if request.method == "POST":
 
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
+        username = request.form.get(
+            "username", ""
+        ).strip()
+
+        password = request.form.get(
+            "password", ""
+        )
 
         if (
             username == ADMIN_USERNAME
             and check_password_hash(
-                ADMIN_PASSWORD_HASH, password
+                ADMIN_PASSWORD_HASH,
+                password
             )
         ):
 
             session.clear()
+
             session["admin_logged_in"] = True
             session["admin_username"] = username
 
             next_page = request.args.get("next", "/")
 
-            # Avoid external redirect URLs
-            if not next_page.startswith("/") or next_page.startswith("//"):
+            # Prevent external redirects
+            if (
+                not next_page.startswith("/")
+                or next_page.startswith("//")
+            ):
                 next_page = "/"
 
             return redirect(next_page)
@@ -117,9 +154,9 @@ def logout():
     return redirect(url_for("login"))
 
 
-# ==================================================
+# =========================================================
 # DASHBOARD
-# ==================================================
+# =========================================================
 
 @app.route("/")
 def dashboard():
@@ -128,10 +165,15 @@ def dashboard():
 
     today = date.today().isoformat()
 
+    # Total registered students
     total_students = conn.execute(
-        "SELECT COUNT(*) FROM students"
+        """
+        SELECT COUNT(*)
+        FROM students
+        """
     ).fetchone()[0]
 
+    # Students who attended today
     today_attendance = conn.execute(
         """
         SELECT COUNT(DISTINCT student_id)
@@ -141,6 +183,7 @@ def dashboard():
         (today,)
     ).fetchone()[0]
 
+    # Students currently inside
     currently_inside = conn.execute(
         """
         SELECT COUNT(DISTINCT student_id)
@@ -151,6 +194,7 @@ def dashboard():
         (today,)
     ).fetchone()[0]
 
+    # Today's attendance records
     attendance_records = conn.execute(
         """
         SELECT
@@ -159,10 +203,14 @@ def dashboard():
             attendance.in_time,
             attendance.out_time,
             attendance.duration_seconds
+
         FROM attendance
+
         JOIN students
         ON attendance.student_id = students.student_id
+
         WHERE attendance.date = ?
+
         ORDER BY attendance.in_time DESC
         """,
         (today,)
@@ -171,7 +219,8 @@ def dashboard():
     conn.close()
 
     absent_students = max(
-        total_students - today_attendance, 0
+        total_students - today_attendance,
+        0
     )
 
     return render_template(
@@ -185,17 +234,19 @@ def dashboard():
     )
 
 
-# ==================================================
+# =========================================================
 # ATTENDANCE HISTORY
-# ==================================================
+# IMPORTANT: Preserve attendance_history endpoint name
+# =========================================================
 
 @app.route("/attendance")
-def attendance():
+def attendance_history():
 
     conn = get_database_connection()
 
     selected_date = request.args.get(
-        "date", date.today().isoformat()
+        "date",
+        date.today().isoformat()
     )
 
     records = conn.execute(
@@ -208,10 +259,14 @@ def attendance():
             attendance.in_time,
             attendance.out_time,
             attendance.duration_seconds
+
         FROM attendance
+
         JOIN students
         ON attendance.student_id = students.student_id
+
         WHERE attendance.date = ?
+
         ORDER BY attendance.in_time DESC
         """,
         (selected_date,)
@@ -226,9 +281,9 @@ def attendance():
     )
 
 
-# ==================================================
+# =========================================================
 # REPORTS
-# ==================================================
+# =========================================================
 
 @app.route("/reports")
 def reports():
@@ -240,20 +295,34 @@ def reports():
         SELECT
             students.student_id,
             students.name,
-            COUNT(DISTINCT attendance.date) AS days_attended,
-            COUNT(attendance.id) AS total_sessions,
-            COALESCE(SUM(attendance.duration_seconds), 0)
-                AS total_duration
+
+            COUNT(DISTINCT attendance.date)
+                AS days_attended,
+
+            COUNT(attendance.id)
+                AS total_sessions,
+
+            COALESCE(
+                SUM(attendance.duration_seconds),
+                0
+            ) AS total_duration
+
         FROM students
+
         LEFT JOIN attendance
         ON students.student_id = attendance.student_id
+
         GROUP BY students.student_id
+
         ORDER BY students.name
         """
     ).fetchall()
 
     total_recorded_dates = conn.execute(
-        "SELECT COUNT(DISTINCT date) FROM attendance"
+        """
+        SELECT COUNT(DISTINCT date)
+        FROM attendance
+        """
     ).fetchone()[0]
 
     conn.close()
@@ -264,10 +333,15 @@ def reports():
 
         days_attended = student["days_attended"]
 
-        percentage = (
-            (days_attended / total_recorded_dates) * 100
-            if total_recorded_dates > 0 else 0
-        )
+        if total_recorded_dates > 0:
+
+            percentage = (
+                days_attended / total_recorded_dates
+            ) * 100
+
+        else:
+
+            percentage = 0
 
         report_data.append({
             "student_id": student["student_id"],
@@ -285,9 +359,9 @@ def reports():
     )
 
 
-# ==================================================
+# =========================================================
 # STUDENT MANAGEMENT
-# ==================================================
+# =========================================================
 
 @app.route("/students")
 def students():
@@ -300,11 +374,17 @@ def students():
             students.student_id,
             students.name,
             students.created_at,
-            COUNT(face_embeddings.id) AS total_embeddings
+
+            COUNT(face_embeddings.id)
+                AS total_embeddings
+
         FROM students
+
         LEFT JOIN face_embeddings
         ON students.student_id = face_embeddings.student_id
+
         GROUP BY students.student_id
+
         ORDER BY students.name
         """
     ).fetchall()
@@ -317,9 +397,9 @@ def students():
     )
 
 
-# ==================================================
-# ADD STUDENT / REGISTRATION
-# ==================================================
+# =========================================================
+# ADD STUDENT / WEB REGISTRATION
+# =========================================================
 
 @app.route("/students/add", methods=["GET", "POST"])
 def add_student():
@@ -335,20 +415,28 @@ def add_student():
         ).strip()
 
         if not student_id or not name:
+
             flash("Student ID and name are required.")
+
             return redirect(url_for("add_student"))
 
         conn = get_database_connection()
 
         existing_student = conn.execute(
-            "SELECT student_id FROM students WHERE student_id = ?",
+            """
+            SELECT student_id
+            FROM students
+            WHERE student_id = ?
+            """,
             (student_id,)
         ).fetchone()
 
         conn.close()
 
         if existing_student:
+
             flash("Student ID already exists.")
+
             return redirect(url_for("add_student"))
 
         try:
@@ -368,15 +456,18 @@ def add_student():
 
         except Exception as e:
 
-            flash(f"Registration could not start: {e}")
+            flash(
+                f"Registration could not start: {e}"
+            )
+
             return redirect(url_for("add_student"))
 
     return render_template("register.html")
 
 
-# ==================================================
+# =========================================================
 # EDIT STUDENT
-# ==================================================
+# =========================================================
 
 @app.route(
     "/students/edit/<student_id>",
@@ -387,27 +478,39 @@ def edit_student(student_id):
     conn = get_database_connection()
 
     student = conn.execute(
-        "SELECT * FROM students WHERE student_id = ?",
+        """
+        SELECT *
+        FROM students
+        WHERE student_id = ?
+        """,
         (student_id,)
     ).fetchone()
 
     if student is None:
 
         conn.close()
+
         flash("Student not found.")
+
         return redirect(url_for("students"))
 
     if request.method == "POST":
 
-        name = request.form.get("name", "").strip()
+        name = request.form.get(
+            "name", ""
+        ).strip()
 
         if not name:
 
             conn.close()
+
             flash("Name cannot be empty.")
 
             return redirect(
-                url_for("edit_student", student_id=student_id)
+                url_for(
+                    "edit_student",
+                    student_id=student_id
+                )
             )
 
         conn.execute(
@@ -423,6 +526,7 @@ def edit_student(student_id):
         conn.close()
 
         flash("Student updated successfully.")
+
         return redirect(url_for("students"))
 
     conn.close()
@@ -433,9 +537,9 @@ def edit_student(student_id):
     )
 
 
-# ==================================================
+# =========================================================
 # DELETE STUDENT
-# ==================================================
+# =========================================================
 
 @app.route(
     "/students/delete/<student_id>",
@@ -446,17 +550,26 @@ def delete_student(student_id):
     conn = get_database_connection()
 
     conn.execute(
-        "DELETE FROM face_embeddings WHERE student_id = ?",
+        """
+        DELETE FROM face_embeddings
+        WHERE student_id = ?
+        """,
         (student_id,)
     )
 
     conn.execute(
-        "DELETE FROM attendance WHERE student_id = ?",
+        """
+        DELETE FROM attendance
+        WHERE student_id = ?
+        """,
         (student_id,)
     )
 
     conn.execute(
-        "DELETE FROM students WHERE student_id = ?",
+        """
+        DELETE FROM students
+        WHERE student_id = ?
+        """,
         (student_id,)
     )
 
@@ -468,15 +581,16 @@ def delete_student(student_id):
     return redirect(url_for("students"))
 
 
-# ==================================================
-# CSV EXPORT
-# ==================================================
+# =========================================================
+# EXPORT ATTENDANCE TO CSV
+# =========================================================
 
 @app.route("/export/csv")
 def export_csv():
 
     selected_date = request.args.get(
-        "date", date.today().isoformat()
+        "date",
+        date.today().isoformat()
     )
 
     conn = get_database_connection()
@@ -490,10 +604,14 @@ def export_csv():
             attendance.in_time,
             attendance.out_time,
             attendance.duration_seconds
+
         FROM attendance
+
         JOIN students
         ON attendance.student_id = students.student_id
+
         WHERE attendance.date = ?
+
         ORDER BY attendance.in_time
         """,
         (selected_date,)
@@ -502,11 +620,16 @@ def export_csv():
     conn.close()
 
     output = io.StringIO()
+
     writer = csv.writer(output)
 
     writer.writerow([
-        "Student ID", "Name", "Date",
-        "IN Time", "OUT Time", "Duration (Seconds)"
+        "Student ID",
+        "Name",
+        "Date",
+        "IN Time",
+        "OUT Time",
+        "Duration (Seconds)"
     ])
 
     for record in records:
@@ -532,15 +655,16 @@ def export_csv():
     )
 
 
-# ==================================================
-# PDF EXPORT
-# ==================================================
+# =========================================================
+# EXPORT ATTENDANCE TO PDF
+# =========================================================
 
 @app.route("/export/pdf")
 def export_pdf():
 
     selected_date = request.args.get(
-        "date", date.today().isoformat()
+        "date",
+        date.today().isoformat()
     )
 
     conn = get_database_connection()
@@ -554,10 +678,14 @@ def export_pdf():
             attendance.in_time,
             attendance.out_time,
             attendance.duration_seconds
+
         FROM attendance
+
         JOIN students
         ON attendance.student_id = students.student_id
+
         WHERE attendance.date = ?
+
         ORDER BY attendance.in_time
         """,
         (selected_date,)
@@ -577,10 +705,14 @@ def export_pdf():
     )
 
     styles = getSampleStyleSheet()
+
     elements = []
 
     elements.append(
-        Paragraph("Smart Attendance System", styles["Title"])
+        Paragraph(
+            "Smart Attendance System",
+            styles["Title"]
+        )
     )
 
     elements.append(
@@ -593,8 +725,12 @@ def export_pdf():
     elements.append(Spacer(1, 15))
 
     data = [[
-        "Student ID", "Name", "Date",
-        "IN Time", "OUT Time", "Duration"
+        "Student ID",
+        "Name",
+        "Date",
+        "IN Time",
+        "OUT Time",
+        "Duration"
     ]]
 
     for record in records:
@@ -602,7 +738,8 @@ def export_pdf():
         duration = record["duration_seconds"] or 0
 
         formatted_duration = (
-            f"{duration // 60} min {duration % 60} sec"
+            f"{duration // 60} min "
+            f"{duration % 60} sec"
         )
 
         data.append([
@@ -615,33 +752,91 @@ def export_pdf():
         ])
 
     if len(data) == 1:
-        data.append(["-", "No records found", "-", "-", "-", "-"])
+
+        data.append([
+            "-",
+            "No records found",
+            "-",
+            "-",
+            "-",
+            "-"
+        ])
 
     table = Table(
         data,
         repeatRows=1,
-        colWidths=[100, 150, 90, 80, 100, 100]
+        colWidths=[
+            100, 150, 90, 80, 100, 100
+        ]
     )
 
     table.setStyle(
         TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#263238")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [
-                colors.white, colors.HexColor("#F2F5F7")
-            ]),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            (
+                "BACKGROUND",
+                (0, 0),
+                (-1, 0),
+                colors.HexColor("#263238")
+            ),
+            (
+                "TEXTCOLOR",
+                (0, 0),
+                (-1, 0),
+                colors.white
+            ),
+            (
+                "FONTNAME",
+                (0, 0),
+                (-1, 0),
+                "Helvetica-Bold"
+            ),
+            (
+                "ALIGN",
+                (0, 0),
+                (-1, -1),
+                "CENTER"
+            ),
+            (
+                "VALIGN",
+                (0, 0),
+                (-1, -1),
+                "MIDDLE"
+            ),
+            (
+                "GRID",
+                (0, 0),
+                (-1, -1),
+                0.5,
+                colors.grey
+            ),
+            (
+                "ROWBACKGROUNDS",
+                (0, 1),
+                (-1, -1),
+                [
+                    colors.white,
+                    colors.HexColor("#F2F5F7")
+                ]
+            ),
+            (
+                "BOTTOMPADDING",
+                (0, 0),
+                (-1, -1),
+                8
+            ),
+            (
+                "TOPPADDING",
+                (0, 0),
+                (-1, -1),
+                8
+            )
         ])
     )
 
     elements.append(table)
 
     document.build(elements)
+
     buffer.seek(0)
 
     return send_file(
@@ -652,9 +847,9 @@ def export_pdf():
     )
 
 
-# ==================================================
+# =========================================================
 # RUN APPLICATION
-# ==================================================
+# =========================================================
 
 if __name__ == "__main__":
 

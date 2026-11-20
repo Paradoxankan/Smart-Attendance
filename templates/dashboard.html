@@ -1,7 +1,9 @@
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -10,6 +12,7 @@
     <meta http-equiv="refresh" content="3">
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -109,7 +112,7 @@
             color: #93c5fd;
         }
 
-        /* STAT CARDS */
+        /* STATISTICS */
 
         .stats {
             display: grid;
@@ -157,7 +160,7 @@
             color: #facc15;
         }
 
-        /* TABLE */
+        /* ATTENDANCE TABLE */
 
         .table-section {
             background: #1e293b;
@@ -224,6 +227,8 @@
             background: #263449;
         }
 
+        /* STATUS */
+
         .status {
             display: inline-block;
             padding: 6px 12px;
@@ -260,12 +265,15 @@
         /* RESPONSIVE */
 
         @media (max-width: 1000px) {
+
             .stats {
                 grid-template-columns: repeat(2, 1fr);
             }
+
         }
 
         @media (max-width: 600px) {
+
             .navbar {
                 padding: 18px;
             }
@@ -289,13 +297,16 @@
             .table-section {
                 padding: 15px;
             }
+
         }
+
     </style>
+
 </head>
 
 <body>
 
-    <!-- NAVBAR -->
+    <!-- NAVIGATION -->
 
     <nav class="navbar">
 
@@ -305,7 +316,8 @@
 
         <div class="nav-links">
 
-            <a href="{{ url_for('dashboard') }}" class="active">
+            <a href="{{ url_for('dashboard') }}"
+               class="active">
                 Dashboard
             </a>
 
@@ -313,7 +325,8 @@
                 Students
             </a>
 
-            <a href="{{ url_for('attendance') }}">
+            <!-- IMPORTANT: ORIGINAL ENDPOINT -->
+            <a href="{{ url_for('attendance_history') }}">
                 Attendance
             </a>
 
@@ -321,7 +334,8 @@
                 Reports
             </a>
 
-            <a href="{{ url_for('logout') }}" class="logout">
+            <a href="{{ url_for('logout') }}"
+               class="logout">
                 Logout
             </a>
 
@@ -339,15 +353,20 @@
         <section class="header">
 
             <div>
+
                 <h1>Dashboard</h1>
 
                 <p>
                     Overview of today's attendance activity
                 </p>
+
             </div>
 
             <div class="admin-badge">
-                Admin: {{ session.get('admin_username', 'Administrator') }}
+
+                Admin:
+                {{ session.get('admin_username', 'Administrator') }}
+
             </div>
 
         </section>
@@ -411,7 +430,7 @@
         </section>
 
 
-        <!-- ATTENDANCE TABLE -->
+        <!-- TODAY'S ATTENDANCE -->
 
         <section class="table-section">
 
@@ -430,6 +449,7 @@
                 <table>
 
                     <thead>
+
                         <tr>
                             <th>Student ID</th>
                             <th>Name</th>
@@ -438,6 +458,7 @@
                             <th>Duration</th>
                             <th>Status</th>
                         </tr>
+
                     </thead>
 
                     <tbody>
@@ -469,12 +490,16 @@
                                         {% set duration = record.duration_seconds or 0 %}
 
                                         {% if record.out_time %}
+
                                             {{ duration // 60 }} min
                                             {{ duration % 60 }} sec
+
                                         {% else %}
+
                                             <span style="color:#facc15;">
                                                 In progress
                                             </span>
+
                                         {% endif %}
 
                                     </td>
@@ -504,9 +529,11 @@
                         {% else %}
 
                             <tr>
+
                                 <td colspan="6" class="empty">
                                     No attendance records for today.
                                 </td>
+
                             </tr>
 
                         {% endif %}
@@ -529,4 +556,5 @@
     </footer>
 
 </body>
+
 </html>

@@ -1,11 +1,25 @@
 import cv2
 import sqlite3
 import numpy as np
+import os
 from datetime import datetime
 
-DETECTION_MODEL = "face_detection_yunet_2023mar.onnx"
-RECOGNITION_MODEL = "face_recognition_sface_2021dec.onnx"
-DATABASE = "attendance.db"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DETECTION_MODEL = os.path.join(
+    BASE_DIR,
+    "face_detection_yunet_2023mar.onnx"
+)
+
+RECOGNITION_MODEL = os.path.join(
+    BASE_DIR,
+    "face_recognition_sface_2021dec.onnx"
+)
+
+DATABASE = os.path.join(
+    BASE_DIR,
+    "attendance.db"
+)
 
 COSINE_THRESHOLD = 0.363
 
