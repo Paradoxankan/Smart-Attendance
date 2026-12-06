@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+attendance.db
+.env
+*.log
+update_dump.ps1
+SMART_ATTENDANCE_FULL_DUMP.txt

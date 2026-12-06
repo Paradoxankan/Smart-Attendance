@@ -105,13 +105,16 @@
             starting face registration.
         </p>
 
-        {% if error %}
 
-            <div class="error">
-                {{ error }}
-            </div>
-
-        {% endif %}
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    {% for message in messages %}
+      <div style="background:#e3f2fd;color:#0d47a1;padding:12px 16px;border-radius:8px;margin-bottom:16px;">
+        {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
 
         <form method="POST">
 

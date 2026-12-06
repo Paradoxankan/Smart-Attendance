@@ -30,6 +30,14 @@ from reportlab.platypus import (
     Spacer
 )
 from reportlab.lib.styles import getSampleStyleSheet
+from dotenv import load_dotenv
+
+load_dotenv(
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        ".env"
+    )
+)
 
 
 # =========================================================
@@ -276,10 +284,9 @@ def attendance_history():
 
     return render_template(
         "attendance.html",
-        records=records,
+        attendance=records,        
         selected_date=selected_date
     )
-
 
 # =========================================================
 # REPORTS
@@ -346,7 +353,8 @@ def reports():
         report_data.append({
             "student_id": student["student_id"],
             "name": student["name"],
-            "days_attended": days_attended,
+            "attended_days": days_attended,
+            "total_days": total_recorded_dates,
             "total_sessions": student["total_sessions"],
             "total_duration": student["total_duration"],
             "percentage": round(percentage, 2)
@@ -354,8 +362,8 @@ def reports():
 
     return render_template(
         "reports.html",
-        students=report_data,
-        total_recorded_dates=total_recorded_dates
+        reports=report_data,
+        total_days=total_recorded_dates
     )
 
 
@@ -441,12 +449,15 @@ def add_student():
 
         try:
 
-            subprocess.Popen([
-                sys.executable,
-                "register_student_web.py",
-                student_id,
-                name
-            ])
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    os.path.join(BASE_DIR, "register_student_web.py"),
+                    student_id,
+                    name
+                ],
+                cwd=BASE_DIR
+            )
 
             return render_template(
                 "registration_started.html",
@@ -854,7 +865,7 @@ def export_pdf():
 if __name__ == "__main__":
 
     app.run(
-        debug=True,
+        debug=False,
         host="127.0.0.1",
         port=5000
     )
