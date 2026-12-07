@@ -1,0 +1,6 @@
+{% macro duration(s) -%}
+{%- set s = s or 0 -%}
+{%- if s >= 3600 -%}{{ s // 3600 }} hr {{ (s % 3600) // 60 }} min
+{%- elif s >= 60 -%}{{ s // 60 }} min {{ s % 60 }} sec
+{%- else -%}{{ s }} sec{%- endif -%}
+{%- endmacro %}
